@@ -27,6 +27,7 @@ import {
   seedInitialWorkspaceIfEmpty,
 } from './db/database';
 import { exportDocumentToPdf, inspectPdfBuffer, triggerBlobDownload } from './engine/pdfService';
+import { AI_SETTINGS_UPDATED_EVENT } from './services/aiClient';
 import { TabBar } from './components/TabBar';
 import { LibraryView, type LibrarySection } from './components/Library/LibraryView';
 import { NewDocumentDialog, type NewItemKind, type NewItemPayload } from './components/Library/NewDocumentDialog';
@@ -108,6 +109,15 @@ export function App() {
     setAiSettings(next);
     saveAISettings(next);
   };
+
+  useEffect(() => {
+    const onUpdated = (e: Event) => {
+      const custom = e as CustomEvent<AISettings>;
+      if (custom.detail) setAiSettings(custom.detail);
+    };
+    window.addEventListener(AI_SETTINGS_UPDATED_EVENT, onUpdated);
+    return () => window.removeEventListener(AI_SETTINGS_UPDATED_EVENT, onUpdated);
+  }, []);
 
   const openDocument = (docId: string) => {
     setActiveDeckId(null);

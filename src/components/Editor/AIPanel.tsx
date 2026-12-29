@@ -179,6 +179,8 @@ export function AIPanel({
         style={{ display: 'flex', gap: 6, padding: 10, borderTop: '1px solid var(--border-subtle)' }}
       >
         <input
+          id="ai-prompt-input"
+          name="aiPrompt"
           type="text"
           className="field-input"
           placeholder={t(lang, 'aiPromptPlaceholder')}

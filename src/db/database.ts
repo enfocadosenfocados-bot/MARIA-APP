@@ -26,10 +26,20 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 
 export const AI_SETTINGS_STORAGE_KEY = 'maria_app_ai_settings_v1';
 
+export const DEPRECATED_GEMINI_MODELS = new Set([
+  'gemini-2.5-flash',
+  'gemini-2.5-pro',
+  'gemini-1.5-flash',
+  'gemini-1.5-pro',
+  'gemini-2.0-flash',
+]);
+
+export const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+
 export const DEFAULT_AI_SETTINGS: AISettings = {
   provider: 'gemini',
   geminiApiKey: '',
-  geminiModel: 'gemini-2.5-flash',
+  geminiModel: DEFAULT_GEMINI_MODEL,
   openaiApiKey: '',
   openaiModel: 'gpt-4o-mini',
 };
@@ -39,19 +49,25 @@ export function loadAISettings(): AISettings {
     const raw = localStorage.getItem(AI_SETTINGS_STORAGE_KEY);
     if (!raw) return { ...DEFAULT_AI_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<AISettings>;
-    return {
+    const rawGeminiModel =
+      typeof parsed.geminiModel === 'string' && parsed.geminiModel.trim()
+        ? parsed.geminiModel.trim()
+        : DEFAULT_GEMINI_MODEL;
+    const migrated = DEPRECATED_GEMINI_MODELS.has(rawGeminiModel);
+    const next: AISettings = {
       provider: parsed.provider === 'openai' ? 'openai' : 'gemini',
       geminiApiKey: typeof parsed.geminiApiKey === 'string' ? parsed.geminiApiKey : '',
-      geminiModel:
-        typeof parsed.geminiModel === 'string' && parsed.geminiModel
-          ? parsed.geminiModel
-          : DEFAULT_AI_SETTINGS.geminiModel,
+      geminiModel: migrated ? DEFAULT_GEMINI_MODEL : rawGeminiModel,
       openaiApiKey: typeof parsed.openaiApiKey === 'string' ? parsed.openaiApiKey : '',
       openaiModel:
         typeof parsed.openaiModel === 'string' && parsed.openaiModel
           ? parsed.openaiModel
           : DEFAULT_AI_SETTINGS.openaiModel,
     };
+    if (migrated) {
+      localStorage.setItem(AI_SETTINGS_STORAGE_KEY, JSON.stringify(next));
+    }
+    return next;
   } catch {
     return { ...DEFAULT_AI_SETTINGS };
   }

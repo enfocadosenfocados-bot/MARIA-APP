@@ -4,6 +4,7 @@ import {
   Download,
   HardDrive,
   PenTool,
+  RefreshCw,
   Share,
   Sparkles,
   Upload,
@@ -11,8 +12,13 @@ import {
 } from 'lucide-react';
 import type { AISettings, AppSettings, Language, ThemeMode } from '../../types/models';
 import { t } from '../../i18n/translations';
-import { callAI } from '../../services/aiClient';
+import { callAI, listGeminiModels } from '../../services/aiClient';
 import { attachDialogLightDismiss } from '../../utils/dialogHelpers';
+
+const DEFAULT_GEMINI_OPTIONS = [
+  { id: 'gemini-3.5-flash-lite', labelEs: 'gemini-3.5-flash-lite (Recomendado)', labelEn: 'gemini-3.5-flash-lite (Recommended)' },
+  { id: 'gemini-flash-latest', labelEs: 'gemini-flash-latest (Auto reciente)', labelEn: 'gemini-flash-latest (Latest alias)' },
+];
 
 interface SettingsDialogProps {
   open: boolean;
@@ -39,7 +45,10 @@ export function SettingsDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const [localAI, setLocalAI] = useState<AISettings>(aiSettings);
   const [testStatus, setTestStatus] = useState<string>('');
+  const [testOk, setTestOk] = useState<boolean>(false);
   const [testing, setTesting] = useState(false);
+  const [detecting, setDetecting] = useState(false);
+  const [detectedModels, setDetectedModels] = useState<string[]>([]);
   const [storageInfo, setStorageInfo] = useState<string>('');
 
   useEffect(() => {
@@ -73,15 +82,58 @@ export function SettingsDialog({
   const runTestConnection = async () => {
     setTesting(true);
     setTestStatus('');
+    setTestOk(false);
     try {
       const reply = await callAI(localAI, { prompt: 'Responde únicamente: OK' });
-      setTestStatus(`Conectado: ${reply.slice(0, 60)}`);
+      setTestOk(true);
+      setTestStatus(lang === 'es' ? `Conectado: ${reply.slice(0, 60)}` : `Connected: ${reply.slice(0, 60)}`);
     } catch (err) {
+      setTestOk(false);
       setTestStatus(err instanceof Error ? err.message : 'Error');
     } finally {
       setTesting(false);
     }
   };
+
+  const runDetectModels = async () => {
+    if (localAI.geminiApiKey.trim().length <= 5) {
+      setTestOk(false);
+      setTestStatus(lang === 'es' ? 'Primero pega tu Gemini API Key.' : 'Paste your Gemini API Key first.');
+      return;
+    }
+    setDetecting(true);
+    setTestStatus('');
+    try {
+      const models = await listGeminiModels(localAI.geminiApiKey);
+      setDetectedModels(models);
+      if (models.length > 0) {
+        const best = models.includes(localAI.geminiModel) ? localAI.geminiModel : models[0];
+        handleSaveAI({ ...localAI, geminiModel: best });
+        setTestOk(true);
+        setTestStatus(
+          lang === 'es'
+            ? `${models.length} modelos detectados · activo: ${best}`
+            : `${models.length} models detected · active: ${best}`
+        );
+      } else {
+        setTestOk(false);
+        setTestStatus(lang === 'es' ? 'No se encontraron modelos activos.' : 'No active models found.');
+      }
+    } catch (err) {
+      setTestOk(false);
+      setTestStatus(err instanceof Error ? err.message : 'Error');
+    } finally {
+      setDetecting(false);
+    }
+  };
+
+  const geminiModelOptions = Array.from(
+    new Set([
+      ...DEFAULT_GEMINI_OPTIONS.map((o) => o.id),
+      ...detectedModels,
+      ...(localAI.geminiModel ? [localAI.geminiModel] : []),
+    ])
+  );
 
   return (
     <dialog
@@ -248,8 +300,15 @@ export function SettingsDialog({
                   value={localAI.geminiModel}
                   onChange={(e) => handleSaveAI({ ...localAI, geminiModel: e.target.value })}
                 >
-                  <option value="gemini-2.5-flash">gemini-2.5-flash</option>
-                  <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+                  {geminiModelOptions.map((id) => {
+                    const preset = DEFAULT_GEMINI_OPTIONS.find((o) => o.id === id);
+                    const label = preset ? (lang === 'es' ? preset.labelEs : preset.labelEn) : id;
+                    return (
+                      <option key={id} value={id}>
+                        {label}
+                      </option>
+                    );
+                  })}
                 </select>
               ) : (
                 <select
@@ -290,13 +349,24 @@ export function SettingsDialog({
             <button
               type="submit"
               className="btn-secondary"
-              disabled={testing}
+              disabled={testing || detecting}
             >
               <CheckCircle2 size={15} />
               <span>{testing ? '...' : t(lang, 'settingsTestConnection')}</span>
             </button>
+            {localAI.provider === 'gemini' && (
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={detecting || testing}
+                onClick={runDetectModels}
+              >
+                <RefreshCw size={14} />
+                <span>{detecting ? '...' : lang === 'es' ? 'Detectar modelos' : 'Detect models'}</span>
+              </button>
+            )}
             {testStatus && (
-              <span style={{ fontSize: 12.5, color: testStatus.startsWith('Conectado') ? 'var(--success)' : 'var(--danger)' }}>
+              <span style={{ fontSize: 12.5, color: testOk ? 'var(--success)' : 'var(--danger)' }}>
                 {testStatus}
               </span>
             )}
